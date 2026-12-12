@@ -1,0 +1,32 @@
+# data, trained models and outputs: too large or not source code
+weather_yolo/
+weather_yolo12/
+not_weather_images/
+weather_local/features_*.npz
+weather_local/model/
+runs/
+*.pt
+*.safetensors
+*.bin
+*.log
+sweep_results.csv
+
+# python / node
+__pycache__/
+.pytest_cache/
+node_modules/
+edge/web/dist/
+
+# older / unrelated work stays out of this repo
+rag/
+slam_agent/
+vision_model/
+main.py
+test_main.py
+image_analysis.py
+images.py
+google.ipynb
+config.json
+preprocessor_config.json
+requirements.txt
+edge/*_11cls.*
