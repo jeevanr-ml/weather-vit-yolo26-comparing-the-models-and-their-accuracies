@@ -1,25 +1,22 @@
 import { useEffect, useRef, useState } from "react";
 import Camera, { cameraSupported } from "./components/Camera.jsx";
 import Results from "./components/Results.jsx";
-import { getHealth, predict } from "./lib/api.js";
-import { downscale } from "./lib/image.js";
+import { classify as runModel, loadModel } from "./lib/classifier.js";
 
 export default function App() {
-  const [server, setServer] = useState("checking"); // checking | online | offline
+  const [server, setServer] = useState("loading"); // loading | online | offline
   const [preview, setPreview] = useState(null);
   const [result, setResult] = useState(null);
   const [status, setStatus] = useState("idle"); // idle | busy | error
   const [error, setError] = useState("");
   const [cameraOn, setCameraOn] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const inFlight = useRef(null);
+  const runId = useRef(0);
 
   useEffect(() => {
-    const controller = new AbortController();
-    getHealth(controller.signal)
+    loadModel()
       .then(() => setServer("online"))
-      .catch((e) => e.name !== "AbortError" && setServer("offline"));
-    return () => controller.abort();
+      .catch(() => setServer("offline"));
   }, []);
 
   useEffect(() => () => preview && URL.revokeObjectURL(preview), [preview]);
@@ -30,9 +27,7 @@ export default function App() {
       setStatus("error");
       return;
     }
-    inFlight.current?.abort(); // a newer photo replaces an unfinished request
-    const controller = new AbortController();
-    inFlight.current = controller;
+    const myRun = ++runId.current; // a newer photo replaces an unfinished one
     setCameraOn(false);
     setPreview(URL.createObjectURL(file));
     setResult(null);
@@ -40,12 +35,13 @@ export default function App() {
     setStatus("busy");
     const started = performance.now();
     try {
-      const data = await predict(await downscale(file), controller.signal);
-      setResult({ top: data.top, serverMs: data.ms, totalMs: performance.now() - started });
+      const data = await runModel(file);
+      if (myRun !== runId.current) return;
+      setResult({ top: data.top, modelMs: data.ms, totalMs: performance.now() - started });
       setStatus("idle");
     } catch (e) {
-      if (e.name === "AbortError") return;
-      setError(e.message);
+      if (myRun !== runId.current) return;
+      setError(e.message || "That file could not be read as an image.");
       setStatus("error");
     }
   }
@@ -60,7 +56,7 @@ export default function App() {
     <main>
       <header>
         <h1>Weather classifier</h1>
-        <span className={`pill ${server}`}>{server === "online" ? "model ready" : server}</span>
+        <span className={`pill ${server}`}>{server === "online" ? "model ready" : server === "loading" ? "loading model…" : "model failed to load"}</span>
       </header>
 
       <section
@@ -78,7 +74,7 @@ export default function App() {
             <button className="alt" onClick={() => setCameraOn(true)}>Use webcam</button>
           )}
         </div>
-        <p className="small">or drop an image here</p>
+        <p className="small">or drop an image here. Your photo stays on your device: nothing is uploaded.</p>
 
         {cameraOn && <Camera onCapture={classify} onClose={() => setCameraOn(false)} />}
         {preview && <img src={preview} alt="Selected" />}

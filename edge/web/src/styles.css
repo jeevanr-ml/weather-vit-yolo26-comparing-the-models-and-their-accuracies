@@ -17,3 +17,4 @@ img, video { width:100%; border-radius:8px; margin-top:12px; display:block; }
 .bar { height:14px; background:var(--track); border-radius:7px; overflow:hidden; margin-top:4px; }
 .fill { height:100%; background:var(--blue); } .best .fill { background:var(--green); }
 .warn { color:#d97706; font-size:.9rem; } .small { color:var(--muted); font-size:.8rem; }
+.verdict { text-transform:capitalize; margin:12px 0 4px; font-size:1.4rem; }

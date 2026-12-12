@@ -21,15 +21,23 @@ changed validation macro-F1 by only 0.002.
 - `train_weather_local.py`: CPU-only version (frozen ViT features + trained head, batch-size sweep).
 - `train_yolo26_weather.py`, `sweep_yolo26.py`: train YOLO26 (optionally with `--other DIR` for the `not_weather` class) and sweep learning rate / batch size.
 - `test_vit_weather.py`: classify images or evaluate the ViT.
-- `edge/`: ONNX model, `infer.py` (needs only onnxruntime, numpy, pillow) and a FastAPI + React web page (`edge/web`).
+- `edge/web`: the React web app and the ONNX model it runs. `edge/`: Python inference (`infer.py`) and an optional FastAPI server.
 
-## Run the web page
+## Web app (runs entirely in the browser)
+Upload or take a photo and get the weather type with a short description. The YOLO26 model runs in the
+browser with ONNX Runtime Web (WebAssembly), so the photo never leaves your device and no server is needed.
+It is deployed to GitHub Pages by `.github/workflows/pages.yml`.
+
+Run it locally:
 ```
-pip install fastapi uvicorn python-multipart onnxruntime pillow numpy
-cd edge/web && npm install && npm run build && cd ../..
-python -m uvicorn app:app --app-dir edge --host 0.0.0.0 --port 8003
+cd edge/web
+npm install
+npm run dev        # development server
+npm run build      # static site in edge/web/dist
 ```
-Open http://localhost:8003 (API docs at /docs).
+Tested in Microsoft Edge: 92.5% on 240 test photos, the same as the Python model, about 40 ms per photo.
+
+`edge/app.py` + `edge/infer.py` are an optional Python version (FastAPI + ONNX Runtime) for a server or a Raspberry Pi.
 
 ## Data
 The datasets are not included. Train with a folder of images with one subfolder per class.

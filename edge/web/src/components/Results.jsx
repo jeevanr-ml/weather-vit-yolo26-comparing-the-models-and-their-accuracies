@@ -1,9 +1,13 @@
+import { INFO } from "../lib/info.js";
+
 const LOW_CONFIDENCE = 0.6;
 
 export default function Results({ result }) {
-  const { top, serverMs, totalMs } = result;
+  const { top, modelMs, totalMs } = result;
   return (
     <section aria-live="polite">
+      <h2 className="verdict">{top[0].label === "not_weather" ? "Not a weather photo" : top[0].label}</h2>
+      <p>{INFO[top[0].label]}</p>
       {top.map((item, i) => (
         <div className={`row ${i === 0 ? "best" : ""}`} key={item.label}>
           <div className="row-head">
@@ -17,7 +21,7 @@ export default function Results({ result }) {
       ))}
       {top[0].prob < LOW_CONFIDENCE && <p className="warn">Low confidence: treat this as a guess.</p>}
       <p className="small">
-        Model {serverMs.toFixed(0)} ms, round trip {totalMs.toFixed(0)} ms
+        Model {modelMs.toFixed(0)} ms, total {totalMs.toFixed(0)} ms, all on your device
       </p>
     </section>
   );
