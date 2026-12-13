@@ -30,3 +30,10 @@ config.json
 preprocessor_config.json
 requirements.txt
 edge/*_11cls.*
+hf_stage/
+data/images/
+
+# local settings that contain keys
+.env
+.env.*
+!.env.example
