@@ -26,3 +26,26 @@ The website is static, so a small free Supabase project receives feedback and us
   It is shrunk to 512 px and re-encoded, which removes location data. A person reviews it before it can be used.
 - Supabase's server logs still see the visitor's IP address like any web host. If you publish this widely
   (especially to users in the EU), add a short privacy notice to the page.
+
+## Step 4: automated retraining with a safety gate
+```
+python mlops/retrain.py --data-dir data/images            # train a candidate, compare, write a report (changes nothing)
+python mlops/retrain.py --data-dir data/images --promote  # ...and switch the model if the gate passes
+python mlops/retrain.py --fetch                           # download the images from Hugging Face first
+```
+What it does, in order:
+1. Verifies every image against `data/manifest.csv` (stops if anything differs).
+2. Adds the feedback photos you accepted in `review_feedback.py` to the **training** set only (70%); the other 30% are held out
+   to measure real-world improvement. The fixed test set never changes, so old and new models are compared fairly.
+3. Trains a candidate, exports it to ONNX, and runs both models on the same test images.
+4. **The gate** (`mlops/gate.py`) rejects the candidate if any of these is true:
+   - overall accuracy is more than 0.5 points lower, or any class (30+ images) loses more than 3 points of recall;
+   - it is significantly worse in a paired McNemar test;
+   - the sample photos in `tests/samples` are no longer classified correctly;
+   - it shows no benefit: needs +0.5 points on the test set, or +10 points on at least 20 held-out feedback photos.
+5. With `--promote` and a passing gate it archives the old model (`edge/archive/`), installs the new one, bumps the model version,
+   refreshes `baseline.json` and `registry.json`, runs the project tests, and commits everything on a **new git branch**
+   `retrain/<version>`. It never pushes and never touches `main`: you review the report in `mlops/reports/`, merge, and the
+   existing CI/CD publishes the site. To roll back, restore the file from `edge/archive/`.
+
+Run it when `monitor.py` raises an alert, or when enough new accepted photos have collected. On this PC a full run takes about 30 minutes.

@@ -1,0 +1,10 @@
+[
+  {
+    "version": "yolo26n-cls-12class-v1",
+    "date": "2026-12-12",
+    "test_accuracy": 0.9246,
+    "previous": null,
+    "feedback_photos_used": 0,
+    "manifest_md5": "initial model, trained before the manifest existed"
+  }
+]

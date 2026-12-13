@@ -37,3 +37,4 @@ data/images/
 .env
 .env.*
 !.env.example
+retrain_work/
