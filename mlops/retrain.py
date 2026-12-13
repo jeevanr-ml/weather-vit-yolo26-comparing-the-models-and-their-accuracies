@@ -37,6 +37,11 @@ REGISTRY = ROOT / "mlops" / "registry.json"
 SEED = 42
 
 
+def run(cmd, check=False):
+    """Run a command with all three streams explicitly set (an inherited stream can be invalid on Windows)."""
+    return subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, stdin=subprocess.DEVNULL, check=check)
+
+
 def labels():
     return json.loads((EDGE / "labels.json").read_text())
 
@@ -128,7 +133,7 @@ def promote(candidate_onnx, version, cmp, test_confs, info, report_path):
                 "mean_confidence": round(float(conf.mean()), 4), "low_confidence_threshold": 0.6,
                 "low_confidence_share": round(float((conf < 0.6).mean()), 4)}
     (ROOT / "mlops" / "baseline.json").write_text(json.dumps(baseline, indent=2))
-    tests = subprocess.run([sys.executable, "-m", "pytest", "tests", "-q"], cwd=ROOT, capture_output=True, text=True)
+    tests = run([sys.executable, "-m", "pytest", "tests", "-q"])
     if tests.returncode != 0:
         for p, data in backups.items():
             p.write_bytes(data)
@@ -140,15 +145,15 @@ def promote(candidate_onnx, version, cmp, test_confs, info, report_path):
     REGISTRY.write_text(json.dumps(registry, indent=2))
     paths = ["edge/weather_yolo26n.onnx", f"edge/archive/{old}.onnx", "edge/web/public/model/weather_yolo26n.onnx",
              "edge/web/src/lib/config.js", "mlops/baseline.json", "mlops/registry.json", report_path.relative_to(ROOT).as_posix()]
-    if subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=ROOT).returncode != 0:
+    if run(["git", "diff", "--cached", "--quiet"]).returncode != 0:
         print("Something else is already staged in git; files are updated but I did not create the branch.")
         return True
-    subprocess.run(["git", "checkout", "-b", f"retrain/{version}"], cwd=ROOT, check=True)
-    subprocess.run(["git", "add", *paths], cwd=ROOT, check=True)
+    run(["git", "checkout", "-b", f"retrain/{version}"], check=True)
+    run(["git", "add", *paths], check=True)
     message = (f"Promote {version}: test accuracy {cmp['current_accuracy']:.1%} -> {cmp['candidate_accuracy']:.1%}\n\n"
                f"Passed the retraining gate; see {report_path.relative_to(ROOT).as_posix()}.\n\n"
                "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>")
-    subprocess.run(["git", "commit", "-q", "-m", message], cwd=ROOT, check=True)
+    run(["git", "commit", "-q", "-m", message], check=True)
     print(f"\nPromoted {version} on git branch retrain/{version} (not pushed). Review it, then merge into main to publish.")
     return True
 
