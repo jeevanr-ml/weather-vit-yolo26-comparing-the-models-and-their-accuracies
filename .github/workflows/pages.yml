@@ -57,6 +57,9 @@ jobs:
         working-directory: edge/web
       - run: npm run build
         working-directory: edge/web
+        env:
+          VITE_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          VITE_SUPABASE_KEY: ${{ vars.SUPABASE_KEY }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: edge/web/dist

@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import Camera, { cameraSupported } from "./components/Camera.jsx";
+import Feedback from "./components/Feedback.jsx";
 import Results from "./components/Results.jsx";
 import { classify as runModel, loadModel } from "./lib/classifier.js";
+import { BACKEND_ENABLED } from "./lib/config.js";
+import { logPrediction } from "./lib/telemetry.js";
 
 export default function App() {
   const [server, setServer] = useState("loading"); // loading | online | offline
@@ -11,6 +14,8 @@ export default function App() {
   const [error, setError] = useState("");
   const [cameraOn, setCameraOn] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [file, setFile] = useState(null);
+  const [shareStats, setShareStats] = useState(() => localStorage.getItem("shareStats") === "1"); // off by default
   const runId = useRef(0);
 
   useEffect(() => {
@@ -29,6 +34,7 @@ export default function App() {
     }
     const myRun = ++runId.current; // a newer photo replaces an unfinished one
     setCameraOn(false);
+    setFile(file);
     setPreview(URL.createObjectURL(file));
     setResult(null);
     setError("");
@@ -37,8 +43,9 @@ export default function App() {
     try {
       const data = await runModel(file);
       if (myRun !== runId.current) return;
-      setResult({ top: data.top, modelMs: data.ms, totalMs: performance.now() - started });
+      setResult({ top: data.top, labels: data.labels, modelMs: data.ms, totalMs: performance.now() - started });
       setStatus("idle");
+      if (shareStats) logPrediction({ predicted: data.top[0].label, confidence: data.top[0].prob, latencyMs: data.ms });
     } catch (e) {
       if (myRun !== runId.current) return;
       setError(e.message || "That file could not be read as an image.");
@@ -74,14 +81,32 @@ export default function App() {
             <button className="alt" onClick={() => setCameraOn(true)}>Use webcam</button>
           )}
         </div>
-        <p className="small">or drop an image here. Your photo stays on your device: nothing is uploaded.</p>
+        <p className="small">or drop an image here. Your photo stays on your device unless you choose to share it as feedback.</p>
 
         {cameraOn && <Camera onCapture={classify} onClose={() => setCameraOn(false)} />}
         {preview && <img src={preview} alt="Selected" />}
         {status === "busy" && <p>Analyzing…</p>}
         {status === "error" && <p className="warn" role="alert">Error: {error}</p>}
         {result && <Results result={result} />}
+        {result && BACKEND_ENABLED && <Feedback key={preview} file={file} top={result.top} labels={result.labels} />}
       </section>
+
+      {BACKEND_ENABLED && (
+        <section className="card">
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={shareStats}
+              onChange={(e) => { setShareStats(e.target.checked); localStorage.setItem("shareStats", e.target.checked ? "1" : "0"); }}
+            />
+            Share anonymous usage stats: only the predicted class, its confidence and the model version are sent,
+            never the photo. Off by default.
+          </label>
+          <p className="small">
+            Your photo is only ever uploaded if you tick "share this photo" when answering "Is this right?".
+          </p>
+        </section>
+      )}
 
       <p className="small">
         Classes: dew, fogsmog, frost, glaze, hail, lightning, rain, rainbow, rime, sandstorm, snow. Trained on one

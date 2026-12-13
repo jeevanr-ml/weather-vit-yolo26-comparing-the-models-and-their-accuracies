@@ -18,3 +18,7 @@ img, video { width:100%; border-radius:8px; margin-top:12px; display:block; }
 .fill { height:100%; background:var(--blue); } .best .fill { background:var(--green); }
 .warn { color:#d97706; font-size:.9rem; } .small { color:var(--muted); font-size:.8rem; }
 .verdict { text-transform:capitalize; margin:12px 0 4px; font-size:1.4rem; }
+.feedback { margin-top:16px; border-top:1px solid var(--track); padding-top:12px; }
+.check { display:flex; gap:8px; align-items:flex-start; font-size:.85rem; color:var(--muted); margin-top:10px; }
+select { padding:10px; font-size:1rem; border-radius:8px; }
+button:disabled { opacity:.5; cursor:not-allowed; }

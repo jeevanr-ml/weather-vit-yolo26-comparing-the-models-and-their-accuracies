@@ -1,0 +1,8 @@
+{
+  "model_version": "yolo26n-cls-12class-v1",
+  "test_images": 1167,
+  "accuracy": 0.9246,
+  "mean_confidence": 0.9536,
+  "low_confidence_threshold": 0.6,
+  "low_confidence_share": 0.0343
+}

@@ -66,5 +66,5 @@ export async function classify(file) {
     .map((prob, i) => ({ label: labels[i], prob }))
     .sort((a, b) => b.prob - a.prob)
     .slice(0, 3);
-  return { top, ms };
+  return { top, ms, labels };
 }
