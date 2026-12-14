@@ -41,3 +41,7 @@ retrain_work/
 
 # photos shared by users: never in the public repo
 data/feedback_accepted/
+data/feedback_manifest.csv
+
+# local editor settings
+.vscode/

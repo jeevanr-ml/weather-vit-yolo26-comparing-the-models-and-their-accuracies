@@ -49,3 +49,19 @@ What it does, in order:
    existing CI/CD publishes the site. To roll back, restore the file from `edge/archive/`.
 
 Run it when `monitor.py` raises an alert, or when enough new accepted photos have collected. On this PC a full run takes about 30 minutes.
+
+## Automatic retraining on GitHub
+`.github/workflows/retrain.yml` runs every Monday. It retrains only if at least 70 new accepted photos have
+collected (or 20 with a monitoring alert). A candidate that passes the gate becomes a **pull request**;
+the website changes only when you merge it.
+
+One-time setup in the GitHub repo:
+1. Settings -> Secrets and variables -> Actions -> **Secrets** tab (not Variables):
+   - `SUPABASE_SERVICE_KEY`: the Supabase secret key (`sb_secret_...`)
+   - `HF_TOKEN`: a Hugging Face token with **read** access
+2. Settings -> Actions -> General -> Workflow permissions: tick **Allow GitHub Actions to create and approve pull requests**.
+
+Test it: Actions -> Retrain model -> Run workflow -> tick **quick_test**.
+
+Your part stays manual on purpose: review shared photos (`python mlops/review_feedback.py`) and merge the pull request.
+Note: GitHub pauses scheduled workflows in a public repo after 60 days without activity.

@@ -141,7 +141,8 @@ def promote(candidate_onnx, version, cmp, test_confs, info, report_path):
         return False
     registry = json.loads(REGISTRY.read_text())
     registry.append({"version": version, "date": info["stamp"], "test_accuracy": round(cmp["candidate_accuracy"], 4),
-                     "previous": old, "feedback_photos_used": info["feedback_used"], "manifest_md5": info["manifest_md5"]})
+                     "previous": old, "feedback_photos_used": info["feedback_used"], "feedback_accepted_total": info.get("feedback_total", 0),
+                     "manifest_md5": info["manifest_md5"]})
     REGISTRY.write_text(json.dumps(registry, indent=2))
     paths = ["edge/weather_yolo26n.onnx", f"edge/archive/{old}.onnx", "edge/web/public/model/weather_yolo26n.onnx",
              "edge/web/src/lib/config.js", "mlops/baseline.json", "mlops/registry.json", report_path.relative_to(ROOT).as_posix()]
@@ -168,6 +169,7 @@ def main():
     parser.add_argument("--lr", type=float, default=0.0007)
     parser.add_argument("--fraction", type=float, default=1.0, help="share of training images (for quick pipeline tests only)")
     parser.add_argument("--promote", action="store_true")
+    parser.add_argument("--feedback-from-supabase", action="store_true", help="first download the accepted photos from Supabase")
     args = parser.parse_args()
 
     manifest_path = ROOT / "data" / "manifest.csv"
@@ -177,6 +179,12 @@ def main():
         sys.exit("The training data does not match the manifest: stopping. Run with --fetch to download it again.")
     rows = list(csv.DictReader(open(manifest_path)))
     classes = labels()
+    accepted_total = 0
+    if args.feedback_from_supabase:
+        from feedback_sync import sync
+        from supa import Supabase
+        accepted_total = sync(Supabase(), ROOT, classes)
+        print(f"Accepted feedback photos available: {accepted_total}")
 
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     work = ROOT / "retrain_work" / stamp
@@ -205,7 +213,7 @@ def main():
     cmp = compare(truth, current_pred, cand_pred, classes, hold)
     passed, reasons = decide(cmp, samples_ok=sample_check(candidate, classes))
 
-    info = {"stamp": stamp, "epochs": args.epochs, "lr": args.lr, "batch": args.batch, "data_images": len(rows), "feedback_used": used,
+    info = {"stamp": stamp, "epochs": args.epochs, "lr": args.lr, "batch": args.batch, "data_images": len(rows), "feedback_used": used, "feedback_total": accepted_total or used + len(holdout),
             "manifest_md5": hashlib.md5(manifest_path.read_bytes()).hexdigest()}
     report = ROOT / "mlops" / "reports" / f"retrain_{stamp}.md"
     write_report(report, info, cmp, passed, reasons)
@@ -220,7 +228,7 @@ def main():
         promote(candidate, f"yolo26n-cls-12class-v{n}", cmp, cand_conf, info, report)
     elif passed:
         print("The candidate passed. Re-run with --promote to switch the model (on a new git branch).")
-    sys.exit(0 if passed else 1)
+    sys.exit(0 if passed else 3)   # 3 = candidate rejected by the gate (not an error)
 
 
 if __name__ == "__main__":

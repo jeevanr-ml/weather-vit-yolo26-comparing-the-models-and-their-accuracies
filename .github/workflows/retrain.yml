@@ -1,0 +1,99 @@
+name: Retrain model
+
+# Runs weekly (and on demand). It never changes the live model itself: a candidate that passes the gate
+# arrives as a pull request, and the website only updates when a person merges it.
+on:
+  schedule:
+    - cron: "17 3 * * 1"   # Mondays 03:17 UTC
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Retrain even if there is not enough new feedback"
+        type: boolean
+        default: false
+      quick_test:
+        description: "Pipeline test only: 1 epoch on 10% of the data, never promotes"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: retrain
+  cancel-in-progress: false
+
+jobs:
+  retrain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    env:
+      SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+      SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the secrets are set up
+        run: |
+          missing=""
+          [ -z "$SUPABASE_URL" ] && missing="$missing SUPABASE_URL(variable)"
+          [ -z "$SUPABASE_SERVICE_KEY" ] && missing="$missing SUPABASE_SERVICE_KEY(secret)"
+          [ -z "$HF_TOKEN" ] && missing="$missing HF_TOKEN(secret)"
+          if [ -n "$missing" ]; then echo "::error::Missing:$missing - see mlops/README.md"; exit 1; fi
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-retrain.txt
+
+      - name: Is retraining worthwhile?
+        id: check
+        env:
+          FORCE: ${{ inputs.force || inputs.quick_test }}
+        run: python mlops/should_retrain.py
+
+      - name: Install training packages
+        if: steps.check.outputs.run == 'true'
+        run: |
+          pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements-retrain.txt
+
+      - name: Download and verify the training data
+        if: steps.check.outputs.run == 'true'
+        run: python data/fetch_data.py --repo jeevan-vision/weather-images --out data/images
+
+      - name: Train, compare and apply the gate
+        if: steps.check.outputs.run == 'true'
+        id: train
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ "${{ inputs.quick_test }}" = "true" ]; then
+            args="--epochs 1 --fraction 0.1"
+          else
+            args="--promote"
+          fi
+          set +e
+          python mlops/retrain.py --data-dir data/images --feedback-from-supabase $args
+          code=$?
+          set -e
+          for report in mlops/reports/*.md; do [ -f "$report" ] && cat "$report" >> "$GITHUB_STEP_SUMMARY"; done
+          if [ $code -eq 3 ]; then echo "The candidate was rejected by the gate. The current model stays."; exit 0; fi
+          exit $code
+
+      - name: Open a pull request for the new model
+        if: steps.check.outputs.run == 'true' && !inputs.quick_test
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branch=$(git rev-parse --abbrev-ref HEAD)
+          case "$branch" in
+            retrain/*)
+              git push -u origin "$branch"
+              gh pr create --base main --head "$branch" --title "Retrained model: ${branch#retrain/}" \
+                --body "A retrained model passed the gate. Read the report in mlops/reports/ on this branch, then merge to publish it." ;;
+            *) echo "No new model to propose." ;;
+          esac

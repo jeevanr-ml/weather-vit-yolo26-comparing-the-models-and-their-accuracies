@@ -1,0 +1,10 @@
+# for .github/workflows/retrain.yml (CPU-only torch is installed separately there)
+ultralytics
+onnx
+onnxruntime
+onnxslim
+huggingface_hub
+scikit-learn
+numpy
+pillow
+pytest
