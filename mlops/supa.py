@@ -3,6 +3,7 @@
 Reads SUPABASE_URL and SUPABASE_SERVICE_KEY from the environment or from a .env file in the project root.
 The service key can read and change everything: keep it on your PC only, never put it in the website or in git.
 """
+import base64
 import json
 import os
 import urllib.parse
@@ -20,6 +21,19 @@ def load_env(path=".env"):
                 os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
 
 
+def is_public_key(key):
+    """True for keys that are only allowed to add rows. Reading with one returns nothing, not an error."""
+    if key.startswith("sb_publishable_"):
+        return True
+    if key.startswith("eyJ"):
+        try:
+            payload = key.split(".")[1]
+            return json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4))).get("role") == "anon"
+        except Exception:
+            return False
+    return False
+
+
 class Supabase:
     def __init__(self):
         load_env()
@@ -27,6 +41,10 @@ class Supabase:
         self.key = os.environ.get("SUPABASE_SERVICE_KEY", "")
         if not self.url or not self.key:
             raise SystemExit("Set SUPABASE_URL and SUPABASE_SERVICE_KEY in a .env file (see mlops/README.md).")
+        if is_public_key(self.key):
+            raise SystemExit("SUPABASE_SERVICE_KEY holds the PUBLIC key, which cannot read any data (the report would "
+                             "look empty even when it is not). Use the secret key (sb_secret_...) from "
+                             "Supabase -> Project Settings -> API Keys.")
 
     def _headers(self, extra=None):
         h = {"apikey": self.key}
