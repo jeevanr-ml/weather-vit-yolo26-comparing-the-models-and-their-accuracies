@@ -38,3 +38,6 @@ data/images/
 .env.*
 !.env.example
 retrain_work/
+
+# photos shared by users: never in the public repo
+data/feedback_accepted/
