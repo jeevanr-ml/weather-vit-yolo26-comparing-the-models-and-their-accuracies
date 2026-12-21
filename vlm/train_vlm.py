@@ -5,6 +5,7 @@ Colab GPU. Run `make_qa.py` first. Needs: transformers, peft, accelerate, torch,
 
     python vlm/train_vlm.py train --data train.jsonl --out ckpt
     python vlm/train_vlm.py eval  --data val.jsonl   --out ckpt     # accuracy per question type
+    python vlm/train_vlm.py merge --out ckpt --merged model          # one folder for the desktop app
     python vlm/train_vlm.py ask   --out ckpt --image x.jpg --question "How many cars are in the image?"
 """
 import argparse
@@ -131,6 +132,15 @@ def evaluate(a):
             print(f"{t:14s} exact-match {hit[t] / tot[t]:.3f}  (n={tot[t]}){extra}")
 
 
+def merge(a):
+    """Bake the LoRA add-on into the base model and save one self-contained folder (no internet needed to load it)."""
+    proc, model = load(a.base, a.out, a.longest_edge)
+    model = model.merge_and_unload()
+    model.save_pretrained(a.merged)
+    proc.save_pretrained(a.merged)
+    print("saved merged model to", a.merged)
+
+
 def ask(a):
     proc, model = load(a.base, a.out, a.longest_edge)
     model.eval()
@@ -139,10 +149,11 @@ def ask(a):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("mode", choices=["train", "eval", "ask"])
+    ap.add_argument("mode", choices=["train", "eval", "ask", "merge"])
     ap.add_argument("--base", default=BASE)
     ap.add_argument("--data")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--merged", help="folder for the merged model (merge mode)")
     ap.add_argument("--image")
     ap.add_argument("--question")
     ap.add_argument("--limit", type=int, default=0)
@@ -153,4 +164,4 @@ if __name__ == "__main__":
     ap.add_argument("--longest-edge", dest="longest_edge", type=int, default=1536,
                     help="image resolution fed to the model; drone objects are tiny, so higher is better but slower")
     a = ap.parse_args()
-    {"train": train, "eval": evaluate, "ask": ask}[a.mode](a)
+    {"train": train, "eval": evaluate, "ask": ask, "merge": merge}[a.mode](a)
