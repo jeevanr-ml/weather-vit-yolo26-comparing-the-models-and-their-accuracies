@@ -1,0 +1,5 @@
+# only the three program files go into the image: no book, index or models
+*
+!mlbook.py
+!engine.py
+!build_index.py

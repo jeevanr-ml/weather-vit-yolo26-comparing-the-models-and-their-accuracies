@@ -9,6 +9,7 @@ All offline and on the CPU. Reuses the search code in build_index.py and engine.
 """
 import atexit
 import json
+import os
 import socket
 import subprocess
 import sys
@@ -21,7 +22,8 @@ sys.path.insert(0, str(HERE))
 import build_index  # noqa: E402
 import engine  # noqa: E402
 
-BOOK = Path.home() / "Desktop" / "Machine Learning with Python.pdf"
+BOOK = Path(os.environ.get("BOOK_PDF") or Path.home() / "Desktop" / "Machine Learning with Python.pdf")
+LLAMA_URL = os.environ.get("LLAMA_URL")   # set in Docker, where the model server is its own container
 INDEX = HERE / "index_mlbook"
 SERVER = HERE / "llama" / "llama-server.exe"
 MODEL = HERE / "models" / "qwen3.5-2b-gguf" / "model.gguf"
@@ -37,11 +39,20 @@ class Assistant:
     """Starts llama.cpp's server on this computer only, and stops it when the program ends."""
 
     def __init__(self):
-        for f in (SERVER, MODEL):
-            if not f.is_file():
-                raise SystemExit(f"Missing: {f}")
+        if not LLAMA_URL:
+            for f in (SERVER, MODEL):
+                if not f.is_file():
+                    raise SystemExit(f"Missing: {f}")
         print("Loading search and model...")
         self.finder = engine.PassageFinder()
+        self.server = None
+        if LLAMA_URL:
+            self.url = LLAMA_URL
+        else:
+            self._start_server()
+        self._wait_until_ready()
+
+    def _start_server(self):
         with socket.socket() as sock:            # pick a free port
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
@@ -50,15 +61,17 @@ class Assistant:
                                         "-c", "4096", "--jinja"],
                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         atexit.register(self.server.terminate)
+
+    def _wait_until_ready(self):
         for _ in range(240):
-            if self.server.poll() is not None:
+            if self.server and self.server.poll() is not None:
                 raise SystemExit("llama-server stopped while loading (often: not enough free memory).")
             try:
                 urllib.request.urlopen(self.url + "/health", timeout=2)
                 return
             except OSError:
                 time.sleep(0.5)
-        raise SystemExit("llama-server did not become ready in 2 minutes.")
+        raise SystemExit("The model server did not become ready in 2 minutes.")
 
     def ask(self, question):
         passages = [p for p in self.finder.find(question, n=3) if p["match"]]

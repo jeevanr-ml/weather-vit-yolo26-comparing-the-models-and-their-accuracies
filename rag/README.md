@@ -22,3 +22,15 @@ python rag/mlbook.py chat                                # ask questions, empty 
 python rag/mlbook.py find "What is cross-validation?"    # no language model: the book's own words
 ```
 A small model can be wrong. Check important answers against the cited page.
+
+## Run it in Docker instead
+Needs Docker Desktop (running). It starts llama.cpp's server in one container and the chatbot in another.
+Step 4 above (the model file) and step 2 (search models) are still needed, because the containers read `rag/models/`.
+```
+cd rag
+docker compose run --rm app python mlbook.py index    # once
+docker compose run --rm app                           # chat, empty line quits
+docker compose down                                   # stop the model server
+```
+The book is read from `Desktop/Machine Learning with Python.pdf`; set `BOOK_FILE` to use another path.
+The first run downloads about 3.7 GB of images (llama.cpp server 1.25 GB, chatbot 2.45 GB).
